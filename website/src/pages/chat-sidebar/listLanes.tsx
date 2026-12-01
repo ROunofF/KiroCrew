@@ -516,6 +516,7 @@ export function createListLanes(shell: SidebarScope & LaneRows & FolderBlocks) {
              *  its scoped notice mount does not exist. Renders exactly when
              *  the scoped mount cannot (folderCreateMountAbsent). */}
             {folderCreateError && folderCreateMountAbsent(folderCreateError.folderId) && renderFolderCreateError(folderCreateError.folderId, folderCreateError.columnId)}
+            {searchHeader}
             {/* One DndContext owns folder reorder (sortable) + session drag-to-
              *  assign (draggable rows + droppable folder/root targets). */}
             <DndContext sensors={dndSensors} collisionDetection={sidebarCollision}

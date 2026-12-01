@@ -41,7 +41,7 @@ import { offlineMenuRow, offlineProps } from '../../utils/offline'
 /** The folder block renderers for one shell render. */
 export function createFolderBlocks(shell: SidebarScope & LaneRows) {
   const { activeDrag, armHold, boardLaneActive, connected, createChatInFolder, deleteFolderWithConfirm,
-    disarmHold, dispatch, editName, editScope, editingId, filterHiddenFolders, folderCompare, folderModeCompare,
+    disarmHold, dispatch, editName, editScope, editingId, filterHiddenFolders, folderCompare, folderModeCompare, searchOpensFolder,
     folderConductorPin, countSubfolderContents, folderCreateError, folderDragWithheld, folderEditInputRef, folderCancelEscapeRef, folderNameMatchIds,
     folderReorderable, folderSortMode, folderSubtrees, folders, foldersHoldingSessions, foldersWithActiveSubtree, heldLane,
     hiddenByContainer, hideEmptyFolderBody, hideEmptyFolders, ime, instantCloseId, isFolderFilteredOut, keepCrewWorkerShown,
@@ -434,7 +434,7 @@ export function createFolderBlocks(shell: SidebarScope & LaneRows) {
     const count = countSubfolderContents
       ? countWithSubfolders(folder, drawableChildFolders, f => sidebarRows.folderTree.rowsIn(f.id).length)
       : childSlots.length + childFolders.length
-    const collapsed = !!folder.collapsed
+    const collapsed = !!folder.collapsed && !searchOpensFolder(folder.id)
     // One derivation, not two: `renderFolderBlock` decides the body from the nodes
     // it renders, and this row follows that decision. With the count now built
     // from the same predicate, `count === 0` agrees with it by construction rather
@@ -1095,7 +1095,7 @@ export function createFolderBlocks(shell: SidebarScope & LaneRows) {
           <div ref={setNodeRef} data-folder-drop={folder.id} style={{ '--folder-pin-stack': `calc(var(--folder-row-sticky-h) * ${depth + 1})` } as React.CSSProperties} className={`rounded-md transition-all mb-0.5${isOver ? ' ring-1 ring-accent' : ''}`}>
             {renderFolderHeader(folder, dragHandleProps, emptyBody, depth, forceCollapsed)}
             {renderFolderCreateError(folder.id)}
-            {wrapped && <FolderBody key={`folder-body-${folder.id}`} padding={FOLDER_BODY_OPEN_PADDING} open={!folder.collapsed && !forceCollapsed} instantClose={instantCloseId === folder.id}>{wrapped}</FolderBody>}
+            {wrapped && <FolderBody key={`folder-body-${folder.id}`} padding={FOLDER_BODY_OPEN_PADDING} open={(!folder.collapsed || searchOpensFolder(folder.id)) && !forceCollapsed} instantClose={instantCloseId === folder.id}>{wrapped}</FolderBody>}
           </div>
         )}
       </DndDroppable>,

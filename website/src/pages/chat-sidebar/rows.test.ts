@@ -339,7 +339,8 @@ describe('every filter dimension answers the three consumers together', () => {
     const ranked = buildSidebarRows(inputs([titled, linked, byKey, byAgent], {
       local: { searchRanks: new Map([['a', 0]]) }, filters: { search: { text: 'deploy' } },
     }))
-    expect(keys(ranked.filteredSlots)).toEqual(['a', 't'])
+    // The title match leads; the server's own match follows it.
+    expect(keys(ranked.filteredSlots)).toEqual(['t', 'a'])
     expect(keys(buildSidebarRows(inputs([titled, linked], { filters: { search: { text: '703' } } })).filteredSlots)).toEqual(['l'])
     expect(keys(buildSidebarRows(inputs([titled, linked], { filters: { search: { text: '#70' } } })).filteredSlots)).toEqual(['l'])
   })
@@ -442,24 +443,47 @@ describe('the lane order', () => {
   })
 
   it('orders by search relevance while ranked, a peer row and an unranked one last', () => {
+    // No title holds the query, so every row is a text match the server ranks.
     const rows = buildSidebarRows(inputs([a, b, c, p], {
       local: { pinned: new Set(['a']), searchRanks: new Map([['c', 0], ['b', 1]]) },
-      filters: { search: { text: 'Title' } },
+      filters: { search: { text: 'body' } },
     }))
-    expect(keys(rows.filteredSlots).slice(0, 2)).toEqual(['c', 'b'])
+    expect(keys(rows.filteredSlots)).toEqual(['c', 'b'])
     expect(rows.laneOrder(p, c)).toBeGreaterThan(0)
   })
 
   it('orders the rows the server did not rank by the browsing order, after the ranked ones', () => {
-    // `a` (pinned) and `p` are unranked: they must not tie at NaN, which leaves their
+    // `x` (pinned) and `p` are unranked: they must not tie at NaN, which leaves their
     // order to the sort algorithm. They take the pinned section, then the date sort.
-    const titledPeer = peer('c', { title: 'Title on a crew', last_turn_ts: iso(30 * MINUTE) })
-    const rows = buildSidebarRows(inputs([titledPeer, b, a, c], {
-      local: { pinned: new Set(['a']), searchRanks: new Map([['c', 0]]) },
-      filters: { search: { text: 'Title' } },
+    const x = local('x', { title: 'x', last_turn_ts: iso(1 * MINUTE) })
+    const y = local('y', { title: 'y', last_turn_ts: iso(2 * MINUTE) })
+    const ranked = local('r', { title: 'r', last_turn_ts: iso(3 * MINUTE) })
+    const rows = buildSidebarRows(inputs([p, y, x, ranked], {
+      local: { pinned: new Set(['x']), searchRanks: new Map([['r', 0]]) },
+      filters: { search: { text: 'body' } },
     }))
-    expect(keys(rows.filteredSlots)).toEqual(['c', 'a', 'b', 'inst-a:c'])
-    expect(rows.laneOrder(b, titledPeer)).toBeLessThan(0)
+    expect(keys(rows.filteredSlots)).toEqual(['r'])
+    expect(rows.laneOrder(ranked, x)).toBeLessThan(0)
+    expect(rows.laneOrder(x, y)).toBeLessThan(0)
+    expect(rows.laneOrder(y, p)).toBeLessThan(0)
+  })
+
+  it('keeps the title matches first, in browsing order, before and after the server answers', () => {
+    // `old` is the chat the query names; `busy` and `chatty` only mention it, and
+    // the server ranks them above it. The instant filter shows `old` and `named`
+    // first; the reply must only add rows below them.
+    const named = local('named', { title: 'Upgrade runbook', last_turn_ts: iso(2 * DAY) })
+    const old = local('old', { title: 'Upgrade Controller', last_turn_ts: iso(200 * DAY) })
+    const busy = local('busy', { title: 'Cluster work', last_turn_ts: iso(MINUTE) })
+    const chatty = local('chatty', { title: 'Node pool', last_turn_ts: iso(2 * MINUTE) })
+    const population = [busy, chatty, old, named]
+    const typed = { filters: { search: { text: 'upgrade' } } }
+    const before = buildSidebarRows(inputs(population, typed))
+    expect(keys(before.filteredSlots)).toEqual(['named', 'old'])
+    const after = buildSidebarRows(inputs(population, {
+      ...typed, local: { searchRanks: new Map([['busy', 0], ['chatty', 1], ['named', 2], ['old', 3]]) },
+    }))
+    expect(keys(after.filteredSlots)).toEqual(['named', 'old', 'busy', 'chatty'])
   })
 
   it('follows the sort key outside the pinned section', () => {
@@ -1024,7 +1048,8 @@ describe('each output keeps its identity while its own inputs hold still', () =>
     ['local.unread', withLocal('unread', new Set(['d', 'f', 'c']))],
     ['local.running', withLocal('running', new Set(['b', 'c']))],
     ['local.recent', withLocal('recent', new Set(['a']))],
-    ['local.searchRanks', withLocal('searchRanks', new Map([['b', 0], ['d', 1]]))],
+    // `f` is a text match: no title holds the query, so only a rank can show it.
+    ['local.searchRanks', withLocal('searchRanks', new Map([['f', 0], ['b', 1]]))],
     ['local.openKey', withLocal('openKey', 'c')],
     ['filters.tags.resolved', withFilter('tags', 'resolved', new Set(['t2']))],
     ['filters.tags.raw', withFilter('tags', 'raw', new Set(['t2']))],

@@ -621,7 +621,8 @@ describe('drops that are not between two rows', () => {
   it('a drop while a search ranks the list writes nothing', async () => {
     gw.search = [{ key: 'dashboard_c', title: 'c title' }, { key: 'dashboard_a', title: 'a title' }]
     renderSidebar(ABC)
-    fireEvent.change(screen.getByPlaceholderText(/search sessions/i), { target: { value: 'title' } })
+    // No title holds the query, so the server's rank is the order.
+    fireEvent.change(screen.getByPlaceholderText(/search sessions/i), { target: { value: 'body' } })
     await waitFor(() => expect(api.sessionsSearch).toHaveBeenCalled())
     await waitFor(() => expect(order(['a', 'c'])).toEqual(['c', 'a']))
     drop('c', onRow('a'))

@@ -811,12 +811,16 @@ class SessionCatalogProjection:
         decisively better old match still wins (the boost tops out at ×2.5 and
         never drops below ×1).
 
-        Rows sort by the number of ``verbatim`` needles they hold first and by
-        score second. Only a pure-Han run the dictionary split into words carries
-        one (see :func:`parse_search_query`): the run is the user's own term, and
-        the split words are how a session WITHOUT it still matches. So a session
-        holding the run as typed ranks above one holding its words apart, however
-        often those words repeat. Every other query sorts by score alone.
+        Rows sort by title tier first: a session whose folded title holds the
+        whole query as typed (its positive terms, whitespace collapsed) ranks
+        above every session whose title does not, whatever either one scores.
+        Inside each tier they sort by the number of ``verbatim`` needles they
+        hold, then by score. Only a pure-Han run the dictionary split into words
+        carries one (see :func:`parse_search_query`): the run is the user's own
+        term, and the split words are how a session WITHOUT it still matches. So a
+        session holding the run as typed ranks above one holding its words apart,
+        however often those words repeat. Every other query sorts each tier by
+        score alone.
 
         Title matches get a strong field boost - titles are short and
         intentional, so a hit there is strong evidence. Sessions missing any
@@ -957,8 +961,8 @@ class SessionCatalogProjection:
         # session scores zero, and the rank tiebreak leaves them newest first.
         ranks_on_terms = any(not needle.excluded for needle in needles)
         now = _time.time()
-        # (verbatim runs hit, score, -rank, meta, needs_snippet)
-        scored: list[tuple[int, float, int, dict, bool]] = []
+        # (title holds the query, verbatim runs hit, score, -rank, meta, needs_snippet)
+        scored: list[tuple[bool, int, float, int, dict, bool]] = []
         lister = self._log.list_sessions if keys is not None else self._log.list_sessions_indexed
         sessions = _searchable(lister())
         scan_window = _facade_search_scan_window()
@@ -1116,12 +1120,27 @@ class SessionCatalogProjection:
             # extra weight every _RECENCY_HALF_WEIGHT_DAYS of age.
             age_days = max(0.0, now - meta.get("modified", 0.0)) / 86400
             score *= 1.0 + _RECENCY_MAX_BOOST / (1.0 + age_days / _RECENCY_HALF_WEIGHT_DAYS)
-            # Verbatim runs first: a session holding more of the query's split
+            # Title tier first: a session whose title holds the query as typed
+            # outranks every session whose title does not, at any score, so no
+            # amount of body text can bury the chat the query names. The
+            # sidebar's instant title filter tests the same thing, so the rows it
+            # shows before this reply are the rows this reply ranks first.
+            # Verbatim runs next: a session holding more of the query's split
             # runs exactly as typed outranks every session holding fewer, at any
             # score. Zero for every query with no dictionary split, so their
             # order is the score order it always was. Negate rank so a smaller
             # (newer) rank wins ties after the descending sort.
-            scored.append((verbatim_runs, score, -rank, meta, (content_hits or saturated_hits) > 0))
+            title_tier = bool(phrase) and phrase in " ".join(title_folded.split())
+            scored.append(
+                (
+                    title_tier,
+                    verbatim_runs,
+                    score,
+                    -rank,
+                    meta,
+                    (content_hits or saturated_hits) > 0,
+                )
+            )
         scored.sort(reverse=True)
 
         # Snippets are attached AFTER the sort+slice, so the cost is proportional
@@ -1131,7 +1150,7 @@ class SessionCatalogProjection:
         # full re-read back on the hot path — dominating the query once the fold
         # itself was memoized.
         picked = [
-            (meta, needs_snippet and snippets) for _v, _s, _r, meta, needs_snippet in scored[:limit]
+            (meta, needs_snippet and snippets) for *_rank, meta, needs_snippet in scored[:limit]
         ]
         if by_meaning and title_filter is None:
             from kiro_crew.history_vectors_search import meaning_route

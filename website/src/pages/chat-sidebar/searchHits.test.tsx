@@ -34,9 +34,11 @@ describe('sidebarSearchHits', () => {
 
 describe('renderedLane while searching', () => {
   const base = { boardColumns: 0, folders: 2, lineageAvailable: true }
-  it('draws the flat lane in place of the folder tree', () => {
-    expect(renderedLane({ ...base, lane: 'tree', searching: true })).toBe('flat')
-    expect(renderedLane({ ...base, folders: 0, lane: 'tree', searching: true })).toBe('flat')
+  it('keeps the folder tree, and draws the flat lane for any other preference', () => {
+    expect(renderedLane({ ...base, lane: 'tree', searching: true })).toBe('tree')
+    expect(renderedLane({ ...base, folders: 0, lane: 'tree', searching: true })).toBe('tree')
+    expect(renderedLane({ ...base, lane: 'flat', searching: true })).toBe('flat')
+    expect(renderedLane({ ...base, folders: 0, lane: 'flat', searching: true })).toBe('flat')
     // A conductor preference with no edges falls to the tree, so it searches flat too.
     expect(renderedLane({ ...base, lineageAvailable: false, lane: 'conductor', searching: true })).toBe('flat')
   })

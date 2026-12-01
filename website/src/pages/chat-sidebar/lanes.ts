@@ -45,11 +45,14 @@ export type RenderedLane = SidebarLane | 'board' | 'board-flat'
  *  explode. A preference whose condition is missing falls back to the folder tree, the
  *  one lane that can always render.
  *
- *  An active search (`searching`) draws the folder tree as the flat lane: one list in
- *  relevance order, each row labelled with its folder, instead of folder blocks. The
- *  conductor lane already flattens itself for a query, and the board keeps its
- *  columns. The preference itself is untouched, so clearing the query brings the
- *  chosen lane back. */
+ *  An active search (`searching`) keeps the folder tree when the person chose it:
+ *  folders holding a match sort first and draw open (`./searchTiers`), so a hit is
+ *  never hidden in a collapsed folder and the tree does not swap for another layout
+ *  when the server answers. Any other preference falls back to the flat lane, one
+ *  list in relevance order with each row labelled with its folder. The conductor
+ *  lane already flattens itself for a query, and the board keeps its columns. The
+ *  preference itself is untouched, so clearing the query brings the chosen lane
+ *  back. */
 export function renderedLane({ lane, boardColumns, folders, lineageAvailable, searching = false }: {
   lane: SidebarLane
   boardColumns: number
@@ -59,7 +62,7 @@ export function renderedLane({ lane, boardColumns, folders, lineageAvailable, se
 }): RenderedLane {
   if (boardColumns > 0) return lane === 'flat' ? 'board-flat' : 'board'
   if (lane === 'conductor' && lineageAvailable) return 'conductor'
-  if (searching) return 'flat'
+  if (searching && lane !== 'tree') return 'flat'
   if (lane === 'flat' && folders > 0) return 'flat'
   return 'tree'
 }

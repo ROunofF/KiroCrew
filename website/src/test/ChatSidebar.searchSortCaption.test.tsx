@@ -9,7 +9,8 @@
  * the focused row hears it too.
  *
  * The fixture ranks the OLDER chat first, as the server does when its title
- * carries the word (a title hit outweighs the recency boost), so the drawn order
+ * carries the word and the newer one's does not (a title hit outweighs the
+ * recency boost), so the drawn order
  * and the checked sort visibly disagree.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -24,7 +25,7 @@ const { sessionsSearchMock } = vi.hoisted(() => ({
   sessionsSearchMock: vi.fn(() => Promise.resolve({
     sessions: [
       { key: 'k-old', title: 'Deploy notes from October', snippet: '…deploy…' },
-      { key: 'k-new', title: 'Deploy check today', snippet: '…deploy…' },
+      { key: 'k-new', title: 'Release check today', snippet: '…deploy…' },
     ],
   })),
 }))
@@ -66,7 +67,7 @@ const slot = (key: string, title: string, lastTs: string): ChatSlot => ({
 } as ChatSlot)
 
 const SLOTS = [
-  slot('k-new', 'Deploy check today', '2026-12-01T09:00:00Z'),
+  slot('k-new', 'Release check today', '2026-12-01T09:00:00Z'),
   slot('k-old', 'Deploy notes from October', '2026-10-01T09:00:00Z'),
 ]
 

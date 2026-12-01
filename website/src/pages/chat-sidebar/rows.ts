@@ -446,6 +446,14 @@ export interface SidebarRows {
   views: (scene: RowScene) => SidebarRowViews
 }
 
+/** Does the row's title hold the search box's text? The search's title tier: the
+ *  instant filter shows these rows before the server answers, and the lane keeps
+ *  them first, in browsing order, once it does, so the reply only adds rows below
+ *  them. `/api/sessions/search` ranks the same test first. */
+export function titleHoldsQuery(slot: Pick<Slot, 'title'>, text: string): boolean {
+  return Boolean(text) && (slot.title || '').toLowerCase().includes(text.toLowerCase())
+}
+
 /** THE origin check. A peer row has no local key, whatever its raw key spells. */
 function localKeyOf(slot: Pick<Slot, 'key' | 'peer_id'>): string | null {
   return isPeerRow(slot) ? null : slot.key
@@ -516,6 +524,7 @@ function makeIsRunning(running: ReadonlySet<string>): SidebarRows['isRunning'] {
 }
 
 function makeLaneOrder(
+  searchText: string,
   searchRanks: ReadonlyMap<string, number> | null,
   sortKey: SortKey,
   pinned: ReadonlySet<string>,
@@ -532,11 +541,16 @@ function makeLaneOrder(
     return (key !== null && searchRanks ? searchRanks.get(key) : undefined) ?? Infinity
   }
   return (a, b) => {
-    // Ranked rows first, best first. Two rows the server did not rank (a folder-name
+    // The title tier first, in browsing order whether or not the server has
+    // answered: these are the rows the instant filter shows, so its reply cannot
+    // move them. Only the rows below them are in relevance order.
+    const aTitle = titleHoldsQuery(a, searchText)
+    if (aTitle !== titleHoldsQuery(b, searchText)) return aTitle ? -1 : 1
+    // Then ranked rows, best first. Two rows the server did not rank (a folder-name
     // match, a title or PR-chip match it did not return, a peer row) subtract to
     // NaN, which `sort` reads as a tie of unspecified order; they take the browsing
     // order below instead.
-    if (searchRanks) {
+    if (searchRanks && !aTitle) {
       const d = rank(a) - rank(b)
       if (d) return d
     }
@@ -664,7 +678,7 @@ function makeDimensions(
         // local folder.
         const container = folderOf(slot)
         if (search.folderMatches && container && search.folderMatches.has(container)) return true
-        const titleMatch = (slot.title || '').toLowerCase().includes(q)
+        const titleMatch = titleHoldsQuery(slot, search.text)
         // Both id spellings match by PREFIX, so progressive typing works while an
         // interior run of the digits -- an accident, not an id -- does not.
         const sourceMatch = (slot.source_links ?? []).some(link =>
@@ -945,8 +959,8 @@ export function buildSidebarRows(inputs: SidebarRowInputs, previous?: SidebarRow
   const isRunning = isRunningMemo.value
 
   // The running set re-sorts only `active-then-date`, the one sort that reads it.
-  const laneOrder = reuse(prev?.laneOrder, [searchRanks, sortKey, pinned, pinnedRank, manualRank, sortKey === 'active-then-date' ? running : null], () =>
-    makeLaneOrder(searchRanks, sortKey, pinned, pinnedRank, isPinned, manualRank, isRunning))
+  const laneOrder = reuse(prev?.laneOrder, [search.text, searchRanks, sortKey, pinned, pinnedRank, manualRank, sortKey === 'active-then-date' ? running : null], () =>
+    makeLaneOrder(search.text, searchRanks, sortKey, pinned, pinnedRank, isPinned, manualRank, isRunning))
   const statusMatches = reuse(prev?.statusMatches, [unread, running, recent, status.recentWindowMs, clock], () =>
     makeStatusMatches(unread, isRunning, recent, status.recentWindowMs, clock))
   const pinsFollowStatus = pinnedFollowsStatus(status)

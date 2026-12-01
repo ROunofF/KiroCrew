@@ -606,10 +606,14 @@ describe('chat sidebar — reveal a folder row', () => {
   })
 })
 
+/** The flat lane's folder-hit rows, which only the flat preference's search draws:
+ *  the folder tree shows the matched folder in place. */
+const pickFlatLane = () => localStorage.setItem('mc-sidebar-lane', 'flat')
+
 describe('chat sidebar — what a folder-name match looks like', () => {
   it('marks the matched letters in the folder name that matched', async () => {
+    pickFlatLane()
     const utils = renderSidebar()
-    await waitFor(() => expect(utils.queryByText('Archive')).not.toBeNull())
     typeSearch(utils, 'arch')
     await waitFor(() => expect(utils.container.querySelector('[data-search-folder-hit="f-archive"] mark')).not.toBeNull())
     const mark = utils.container.querySelector('[data-search-folder-hit="f-archive"] mark')
@@ -619,24 +623,24 @@ describe('chat sidebar — what a folder-name match looks like', () => {
   })
 
   it('leaves an ancestor row unmarked, so the marked row is the one that explains the result', async () => {
+    pickFlatLane()
     // Searching the SUBFOLDER's name keeps its parent on screen as the path to it.
     // The parent's own name never matched, so it carries no mark — and that
     // difference is the cue the reader was missing.
     const utils = renderSidebar()
-    await waitFor(() => expect(utils.queryByText('Inspections')).not.toBeNull())
     typeSearch(utils, 'inspect')
     await waitFor(() => expect(utils.container.querySelector('[data-search-folder-hit="f-nested"] mark')).not.toBeNull())
     expect(utils.container.querySelector('[data-search-folder-hit="f-syd"] mark')).toBeNull()
   })
 
   it('drops a folder whose whole subtree draws nothing, instead of listing it with a phantom count', async () => {
+    pickFlatLane()
     // "archive" names only `Archive`. `Sydney Property` held `Inspections`, which
     // the narrow drops — so the parent stood on screen wearing the count `1` for a
     // child that never rendered, directly above the note saying no sessions match.
     // The wrapper for a nested block is pushed BEFORE that block's own render can
     // return `[]`, so `childNodes.length` could not see the subtree was empty.
     const utils = renderSidebar()
-    await waitFor(() => expect(utils.queryByText('Inspections')).not.toBeNull())
     typeSearch(utils, 'archive')
     await waitFor(() => expect(utils.queryByText('Trading Desk')).toBeNull())
     await waitFor(() => expect(utils.container.querySelector('[data-search-folder-hit="f-archive"]')).not.toBeNull())
@@ -645,11 +649,11 @@ describe('chat sidebar — what a folder-name match looks like', () => {
   })
 
   it('names a matched subfolder by its path, and counts only the results it holds', async () => {
+    pickFlatLane()
     // The mirror case: "inspect" names the SUBFOLDER. The search lane draws no
     // folder blocks, so the parent is not a row of its own; it is the path the
     // matched row reads, unmarked. The count is the one result filed under it.
     const utils = renderSidebar()
-    await waitFor(() => expect(utils.queryByText('Inspections')).not.toBeNull())
     typeSearch(utils, 'inspect')
     await waitFor(() => expect(utils.queryByText('Trading Desk')).toBeNull())
     await waitFor(() => expect(utils.container.querySelector('[data-search-folder-hit="f-nested"]')).not.toBeNull())
@@ -662,6 +666,7 @@ describe('chat sidebar — what a folder-name match looks like', () => {
   })
 
   it('lists matched folders in the folder sort the person chose', async () => {
+    pickFlatLane()
     // Stored order puts Development first; "By name" puts Design first.
     const folders: ChatFolder[] = [
       { id: 'f-dev', name: 'Development', collapsed: false, order: 0 },
@@ -675,10 +680,10 @@ describe('chat sidebar — what a folder-name match looks like', () => {
   })
 
   it('leaves the search and reveals the folder when its row is pressed', async () => {
+    pickFlatLane()
     const scroll = stubScrollIntoView()
     try {
       const utils = renderSidebar()
-      await waitFor(() => expect(utils.queryByText('Archive')).not.toBeNull())
       typeSearch(utils, 'archive')
       await waitFor(() => expect(utils.container.querySelector('[data-search-folder-hit="f-archive"]')).not.toBeNull())
       fireEvent.click(utils.container.querySelector('[data-search-folder-hit="f-archive"]')!)

@@ -1,5 +1,6 @@
 /**
- * The sidebar while a search is active: one list in the server's relevance order,
+ * The flat preference's sidebar while a search is active: one list, the title matches
+ * first and then the rest in the server's relevance order,
  * each row showing WHY it matched (the server's snippet, query highlighted) and the
  * folder it is filed in, under a count line that can clear the filters while keeping
  * the query. Clearing the query brings the folder groups back unchanged.
@@ -120,6 +121,8 @@ function renderSidebar() {
 
 const search = (text: string) => fireEvent.change(screen.getByPlaceholderText(/search sessions/i), { target: { value: text } })
 const row = (key: string) => document.querySelector<HTMLElement>(`[data-session-row="${key}"]`)
+/** The folder-tree preference, which keeps the tree for a search. */
+const pickTreeLane = () => localStorage.setItem('mc-sidebar-lane', 'tree')
 const drawnKeys = () => [...document.querySelectorAll<HTMLElement>('[data-session-row]')].map(el => el.getAttribute('data-session-row'))
 
 beforeEach(() => {
@@ -128,6 +131,9 @@ beforeEach(() => {
   SLOTS_OVERRIDE.current = null
   localStorage.clear()
   localStorage.setItem('mc-session-stale-collapse-ms', '0')
+  // The search lane belongs to the flat preference; the folder tree keeps itself
+  // for a search (ChatSidebar.treeSearch.test.tsx).
+  localStorage.setItem('mc-sidebar-lane', 'flat')
 })
 
 describe('the sidebar while a search is active', () => {
@@ -171,7 +177,8 @@ describe('the sidebar while a search is active', () => {
   it('draws one list in the server rank, each row labelled with its folder', async () => {
     renderSidebar()
     search('memory')
-    await waitFor(() => expect(drawnKeys()).toEqual(['k-prog', 'k-write', 'k-dev', 'k-title']))
+    // The title match first, then the text matches in the server's rank.
+    await waitFor(() => expect(drawnKeys()).toEqual(['k-title', 'k-prog', 'k-write', 'k-dev']))
     // No folder blocks: the collapsed Programs folder cannot hide its best hit.
     expect(document.querySelector('[data-folder-row="f-dev"]')).toBeNull()
     expect(row('k-prog')?.querySelector('[data-testid="session-search-folder"]')?.textContent).toBe('Programs')
@@ -204,7 +211,7 @@ describe('the sidebar while a search is active', () => {
     await waitFor(() => expect(drawnKeys()).toEqual(['k-write']))
     expect(screen.getByTestId('sidebar-search-count').textContent).toBe('1 match, best first')
     fireEvent.click(screen.getByTestId('sidebar-search-clear-filters'))
-    await waitFor(() => expect(drawnKeys()).toEqual(['k-prog', 'k-write', 'k-dev', 'k-title']))
+    await waitFor(() => expect(drawnKeys()).toEqual(['k-title', 'k-prog', 'k-write', 'k-dev']))
     expect((screen.getByPlaceholderText(/search sessions/i) as HTMLInputElement).value).toBe('memory')
     expect(screen.queryByTestId('sidebar-search-clear-filters')).toBeNull()
   })
@@ -219,7 +226,7 @@ describe('the sidebar while a search is active', () => {
     await waitFor(() => expect(screen.getByTestId('sidebar-search-count').textContent).toBe('0 matches, best first'))
     expect(drawnKeys()).toEqual([])
     fireEvent.click(screen.getByTestId('sidebar-search-clear-filters'))
-    await waitFor(() => expect(drawnKeys()).toEqual(['k-prog', 'k-write', 'k-dev', 'k-title']))
+    await waitFor(() => expect(drawnKeys()).toEqual(['k-title', 'k-prog', 'k-write', 'k-dev']))
   })
 
   it('says older sessions were not searched when the scan window cut the search short', async () => {
@@ -242,7 +249,8 @@ describe('the sidebar while a search is active', () => {
     expect(row('k-title')?.querySelector('[data-session-search-snippet]')).toBeNull()
   })
 
-  it('keeps the folder groups until the first reply lands, with no premature count', async () => {
+  it('keeps the folder tree through the first reply, with no premature count', async () => {
+    pickTreeLane()
     let answer!: (v: unknown) => void
     searchReply.current = null
     sessionsSearchMock.mockImplementationOnce(() => new Promise(r => { answer = r }))
@@ -255,20 +263,20 @@ describe('the sidebar while a search is active', () => {
     // The folder rows on screen are not the results yet, and the line says so.
     expect(screen.getByTestId('sidebar-search-pending').textContent).toBe('Searching…')
     answer(RANKED)
-    await waitFor(() => expect(drawnKeys()).toEqual(['k-prog', 'k-write', 'k-dev', 'k-title']))
-    expect(screen.getByTestId('sidebar-search-count').textContent).toBe('4 matches, best first')
+    await waitFor(() => expect(screen.getByTestId('sidebar-search-count').textContent).toBe('4 matches, best first'))
+    expect(document.querySelector('[data-folder-row="f-dev"]')).not.toBeNull()
     expect(screen.queryByTestId('sidebar-search-pending')).toBeNull()
   })
 
-  it('opens every new query at the top, and gives the folder lane back its own scroll', async () => {
+  it('opens every new query at the top, and gives the browsing lane back its own scroll', async () => {
     const lane = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
     _resetLaneScrollMemory()
     renderSidebar()
-    await waitFor(() => expect(lane('tree-view-lane')).not.toBeNull())
-    // Browse the folder lane part-way down, and wait until the memory has it.
-    lane('tree-view-lane')!.scrollTop = 150
-    fireEvent.scroll(lane('tree-view-lane')!)
-    await waitFor(() => expect(_laneScrollAnchor('chat-sidebar-lane:tree')?.scrollTop).toBe(150))
+    await waitFor(() => expect(lane('flat-view-lane')).not.toBeNull())
+    // Browse the flat lane part-way down, and wait until the memory has it.
+    lane('flat-view-lane')!.scrollTop = 150
+    fireEvent.scroll(lane('flat-view-lane')!)
+    await waitFor(() => expect(_laneScrollAnchor('chat-sidebar-lane:flat')?.scrollTop).toBe(150))
     search('memory')
     await waitFor(() => expect(lane('flat-view-lane')).not.toBeNull())
     // Scrolled part-way down the first query's results (the search lane records nothing).
@@ -276,14 +284,14 @@ describe('the sidebar while a search is active', () => {
     // A different query on the same mounted lane starts at its best match.
     search('crew')
     await waitFor(() => expect(lane('flat-view-lane')!.scrollTop).toBe(0))
-    // Clearing restores the folder lane where the person left it, folders intact.
+    // Clearing restores the browsing lane where the person left it.
     search('')
-    await waitFor(() => expect(lane('tree-view-lane')).not.toBeNull())
-    await waitFor(() => expect(lane('tree-view-lane')!.scrollTop).toBe(150))
-    expect(document.querySelector('[data-folder-row="f-dev"]')).not.toBeNull()
+    await waitFor(() => expect(screen.queryByTestId('sidebar-search-header')).toBeNull())
+    await waitFor(() => expect(lane('flat-view-lane')!.scrollTop).toBe(150))
   })
 
-  it('keeps the folder groups for a query below the minimum, and restores them when cleared', async () => {
+  it('keeps the folder groups through a search, and restores them when cleared', async () => {
+    pickTreeLane()
     renderSidebar()
     await waitFor(() => expect(document.querySelector('[data-folder-row="f-dev"]')).not.toBeNull())
     const folderRows = () => [...document.querySelectorAll('[data-folder-row]')].map(el => el.getAttribute('data-folder-row'))
@@ -292,7 +300,8 @@ describe('the sidebar while a search is active', () => {
     expect(document.querySelector('[data-folder-row="f-dev"]')).not.toBeNull()
     expect(screen.queryByTestId('sidebar-search-header')).toBeNull()
     search('memory')
-    await waitFor(() => expect(document.querySelector('[data-folder-row="f-dev"]')).toBeNull())
+    await waitFor(() => expect(screen.getByTestId('sidebar-search-count')).not.toBeNull())
+    expect(document.querySelector('[data-folder-row="f-dev"]')).not.toBeNull()
     search('')
     await waitFor(() => expect(document.querySelector('[data-folder-row="f-dev"]')).not.toBeNull())
     expect(screen.queryByTestId('sidebar-search-header')).toBeNull()

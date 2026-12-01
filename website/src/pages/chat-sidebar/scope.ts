@@ -391,6 +391,8 @@ export interface SidebarScope {
   /** The mode order without the unread-first view. */
   folderModeCompare: ReturnType<typeof useFolderSort>['folderCompare']
   folderCompare: ReturnType<typeof useFolderSort>['folderCompare']
+  /** Whether an active search in the folder tree draws this folder open (it holds a match). */
+  searchOpensFolder: (folderId: string) => boolean
   folderReorderable: ReturnType<typeof useFolderSort>['folderReorderable']
   folderDragWithheld: ReturnType<typeof useFolderSort>['folderDragWithheld']
   folderReorderHint: ReturnType<typeof useFolderSort>['folderReorderHint']

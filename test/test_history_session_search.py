@@ -1290,3 +1290,61 @@ class TestSplitQueryOperators:
 
         assert history_search.needles_match_text(needles, "deploy plan", floor)
         assert not history_search.needles_match_text(needles, "deploy for vinod", floor)
+
+
+class TestTitleTier:
+    """A session whose title holds the query ranks above every one whose title does not."""
+
+    @pytest.fixture
+    def clock(self, monkeypatch) -> ManualClock:
+        manual = ManualClock()
+        manual.install(monkeypatch, history_search)
+        return manual
+
+    @staticmethod
+    def _write(tmp_path, clock: ManualClock, key: str, title: str, content: str, days: float):
+        path = tmp_path / f"{key}.jsonl"
+        path.write_text(
+            json.dumps({"_type": "metadata", "title": title})
+            + "\n"
+            + json.dumps({"role": "user", "content": content})
+            + "\n",
+            encoding="utf-8",
+        )
+        mtime = clock.time() - days * 86400
+        os.utime(path, (mtime, mtime))
+
+    def test_an_old_title_match_outranks_a_fresh_body_repeating_a_short_query(
+        self, tmp_path, clock
+    ):
+        """A short term's body count is unbounded, so only a tier keeps the title first."""
+        self._write(tmp_path, clock, "title", "S3 bucket policy", "the bucket rules", 120)
+        self._write(tmp_path, clock, "noise", "logs", "s3 " * 400 + "and more", 0)
+        for i in range(3):
+            self._write(tmp_path, clock, f"filler{i}", "x", "nothing", 0)
+
+        results = ConversationLog(base_dir=tmp_path).search_sessions("s3", by_meaning=False)
+
+        assert [s["key"] for s in results] == ["title", "noise"]
+
+    def test_the_tier_needs_the_whole_query_in_the_title(self, tmp_path, clock):
+        """A title holding one word of two is ranked by score, like any body match."""
+        self._write(tmp_path, clock, "whole", "S3 bucket policy", "rules", 120)
+        self._write(tmp_path, clock, "part", "bucket notes", "s3 " * 400, 0)
+        self._write(tmp_path, clock, "filler", "x", "nothing", 0)
+
+        results = ConversationLog(base_dir=tmp_path).search_sessions("s3 bucket", by_meaning=False)
+
+        assert [s["key"] for s in results] == ["whole", "part"]
+
+    def test_each_tier_keeps_its_score_order(self, tmp_path, clock):
+        """The tier reorders nothing inside itself: score, then recency, decide there."""
+        body = "we must upgrade the cluster and upgrade the nodes. " * 20
+        self._write(tmp_path, clock, "old-title", "Upgrade controller", "rollout", 200)
+        self._write(tmp_path, clock, "new-title", "Upgrade runbook", "rollout", 1)
+        self._write(tmp_path, clock, "busy", "Cluster work", body, 0)
+        self._write(tmp_path, clock, "quiet", "Cluster notes", "one upgrade", 3)
+
+        results = ConversationLog(base_dir=tmp_path).search_sessions("upgrade", by_meaning=False)
+
+        assert [s["key"] for s in results] == ["new-title", "old-title", "busy", "quiet"]

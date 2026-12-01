@@ -59,8 +59,9 @@ import { makeSidebarSearchView, SearchFailedNotice, SearchFolderHits, SearchPend
 import { openCrewWindow, useCrewWindow } from './chat/crew-window/crewWindowStore'
 import { useStableCallbackProps } from './chat/useStableCallbackProps'
 import { isPeerRow, sessionRowIdentity } from './chat-sidebar/rowIdentity'
-import { buildSidebarRows, guideStepOnRowControl, OPEN_CHAT_CHIPS, type RowScene, type RowShell, type SidebarRows } from './chat-sidebar/rows'
+import { buildSidebarRows, guideStepOnRowControl, OPEN_CHAT_CHIPS, titleHoldsQuery, type RowScene, type RowShell, type SidebarRows } from './chat-sidebar/rows'
 export { opensElsewhereOf } from './chat-sidebar/rows'
+import { folderSearchTiers, searchTierComparator } from './chat-sidebar/searchTiers'
 import { useSessionSources } from './chat-sidebar/sessionSources'
 import { crewSpaceChain, useCollapsedCrews, useCollapsedCrewSpaces, useCrewEnable } from './chat-sidebar/CrewGroups'
 import { crewOf, type CrewGroup } from '../hooks/useInstanceSessions'
@@ -672,6 +673,17 @@ function ChatSidebarBody({
   // where no folder is drawn. The folder order itself is read and offered in
   // every lane.
   const folderRowsDrawn = shownLane === 'tree' || shownLane === 'board'
+  // A search in the folder tree (`renderedLane` keeps it): folders holding a match
+  // sort by their best one and draw open, and rows found only in their text show
+  // the server's snippet. Nothing is written, so clearing the query restores the
+  // tree's own order and collapsed state.
+  const treeSearchTiers = useMemo(() => (shownLane === 'tree' && slotFilter.trim()
+    ? folderSearchTiers(folders, sidebarRows.filteredSlots, sidebarRows.folderOf, slotFilter, folderNameMatchIds)
+    : null), [shownLane, slotFilter, folders, sidebarRows.filteredSlots, sidebarRows.folderOf, folderNameMatchIds])
+  const treeFolderCompare = useMemo(
+    () => (treeSearchTiers ? searchTierComparator(folderCompare, treeSearchTiers) : folderCompare),
+    [treeSearchTiers, folderCompare])
+  const searchOpensFolder = useCallback((folderId: string) => treeSearchTiers?.has(folderId) ?? false, [treeSearchTiers])
 
   // Scroll memory for the session lane. Collapsing the sessions sidebar (or
   // closing the mobile drawer) UNMOUNTS ChatSidebar — OverlayDrawer gates its
@@ -713,6 +725,11 @@ function ChatSidebarBody({
     ? makeSidebarSearchView(slotFilter, searchSnippets, slotFolders,
       new Map(orderFoldersWithPaths(folders, folderSortMode).map(o => [o.folder.id, typeof o.path === 'string' ? o.path : folderNameText(o.folder)])))
     : null), [searchLaneActive, slotFilter, searchSnippets, slotFolders, folders, folderSortMode])
+  // The tree's rows already sit in their folders, so they carry no folder label, and
+  // a title-tier row keeps its last message: only a text match says where it matched.
+  const treeSearchView = useMemo(() => (searchActive && shownLane === 'tree'
+    ? makeSidebarSearchView(slotFilter, searchSnippets, {}, new Map(), slot => !titleHoldsQuery(slot, slotFilter))
+    : null), [searchActive, shownLane, slotFilter, searchSnippets])
 
   useHoverPinLiveness({ hoverPinRef, releaseHoverPin, filteredSlots: laneSlots, boardLaneActive, flatLaneActive, conductorLaneActive, orderedColumns })
 
@@ -984,7 +1001,7 @@ function ChatSidebarBody({
 
   const {
     rootFolders, visibleRootFolders, rootFolderIds,
-  } = useRootFolderLanes({ folders, folderCompare, isFolderHidden, isFolderFilteredOut })
+  } = useRootFolderLanes({ folders, folderCompare: treeFolderCompare, isFolderHidden, isFolderFilteredOut })
 
   // The Older Sessions pane's guide scope (`open:chat.older-sessions`).
   useGuideDisclosureScope('chat.older-sessions', historyOpen)
@@ -1033,7 +1050,8 @@ function ChatSidebarBody({
   // why the list may be short. The folder filter is not among them: it is inert
   // while the box holds text.
   // Then the folders the query named, which the lane draws no blocks for.
-  const searchHeader = searchLaneActive ? (
+  // The tree draws its folders itself, so a tree search shows only the line.
+  const searchHeader = searchLaneActive || treeSearchView ? (
     <>
       <SearchResultsHeader
         count={flatSlots.length + shownCrewRowCount}
@@ -1042,12 +1060,12 @@ function ChatSidebarBody({
         failed={slotSearchFailed}
         scan={slotSearch?.scan ?? null}
       />
-      <SearchFolderHits
+      {searchLaneActive && <SearchFolderHits
         folders={folders} sortMode={folderSortMode} query={slotFilter} matchIds={folderNameMatchIds} isFolderHidden={isFolderHidden}
         // Every drawn result, crew-group rows included; `folderOf` refuses peer rows.
         rows={sidebarRows.filteredSlots} folderOf={sidebarRows.folderOf}
         onOpen={id => { setSlotFilter(''); dispatch(requestFolderReveal(id)) }}
-      />
+      />}
     </>
   ) : null
 
@@ -1066,7 +1084,7 @@ function ChatSidebarBody({
     deleteFolderWithConfirm, deleteHistorySessionWithConfirm, derivedHintCol, disarmHold, dismissSortError, dismissUnfiledAboveFoldersError, dispatch,
     dndSensors, dropSlotMutation, editingId, editName, editScope, filterCounts, filterHiddenFolders,
     filterSortOpen, filtersPaused, pausedFilters, flatLaneActive, flatSlots, flatView, folderActionError, folderCleanupOpen, folderOfflineNotice,
-    folderCompare, folderConductorPin, countSubfolderContents, folderCreateError, folderDragWithheld, folderEditInputRef, folderCancelEscapeRef,
+    folderCompare: treeFolderCompare, searchOpensFolder, folderConductorPin, countSubfolderContents, folderCreateError, folderDragWithheld, folderEditInputRef, folderCancelEscapeRef,
     folderFilterRows, folderModeCompare, folderNameMatchIds, folderReorderable, folderReorderHint, folderReorderHintRef,
     folderRowsDrawn, folders, allFolders, foldersError, foldersFailed, folderSortMode, folderSortMut, folderSortRead,
     foldersShelved, foldersUnreadFirst, groupByKind, kindSections, toggleGroupByKind, folderSubtrees, foldersHoldingSessions, foldersWithActiveSubtree, pinnedFolderSubtree, pinnedFolderAncestors, handleSidebarDragCancel, handleSidebarDragEnd,
@@ -1222,7 +1240,7 @@ function ChatSidebarBody({
         ) : flatLaneActive ? (
           <SidebarSearchContext.Provider value={searchView}>{lanes.renderFlatLane()}</SidebarSearchContext.Provider>
         ) : orderedColumns.length === 0 ? (
-          lanes.renderTreeLane()
+          <SidebarSearchContext.Provider value={treeSearchView}>{lanes.renderTreeLane()}</SidebarSearchContext.Provider>
         ) : (
           board.renderBoardLane()
         )}

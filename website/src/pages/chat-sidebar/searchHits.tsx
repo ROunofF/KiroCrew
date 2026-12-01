@@ -33,16 +33,18 @@ export interface SidebarSearchView {
 
 export const SidebarSearchContext = createContext<SidebarSearchView | null>(null)
 
-/** Build the view from one search reply's snippets and the folder paths. */
+/** Build the view from one search reply's snippets and the folder paths. A row that
+ *  *showsSnippet* refuses keeps its last message. */
 export function makeSidebarSearchView(
   query: string,
   snippets: ReadonlyMap<string, string> | undefined,
   folderOf: Readonly<Record<string, string>>,
   folderPaths: ReadonlyMap<string, string>,
+  showsSnippet: (slot: Slot) => boolean = () => true,
 ): SidebarSearchView {
   return {
     query: query.trim(),
-    snippetOf: slot => (isPeerRow(slot) ? undefined : snippets?.get(slot.key)),
+    snippetOf: slot => (isPeerRow(slot) || !showsSnippet(slot) ? undefined : snippets?.get(slot.key)),
     folderLabelOf: slot => {
       if (isPeerRow(slot)) return undefined
       const id = folderOf[slot.key]

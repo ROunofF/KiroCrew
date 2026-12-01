@@ -927,7 +927,8 @@ describe('ChatSidebar — header menu view + tag entries', () => {
         })
         await screen.findByTestId('board-columns-loading')
         fireEvent.change(screen.getByPlaceholderText('Search sessions…'), { target: { value: 'Second' } })
-        await screen.findByTestId('flat-view-lane')
+        // The folder-tree preference keeps the tree for a search.
+        await screen.findByTestId('tree-view-lane')
 
         vi.useFakeTimers()
         act(() => { store.dispatch(requestSlotReveal('k-a')) })
@@ -995,7 +996,8 @@ describe('ChatSidebar — header menu view + tag entries', () => {
       renderSidebar({ slots: [{ key: 'k-a', title: 'Refactor loader', running: false }], columnsUnloaded: true })
       await screen.findByTestId('board-columns-loading')
       fireEvent.change(screen.getByPlaceholderText('Search sessions…'), { target: { value: 'Refactor' } })
-      expect(await screen.findByTestId('flat-view-lane')).toBeInTheDocument()
+      // The folder-tree preference keeps the tree for a search.
+      expect(await screen.findByTestId('tree-view-lane')).toBeInTheDocument()
       expect(screen.queryByTestId('board-columns-loading')).toBeNull()
     })
 
